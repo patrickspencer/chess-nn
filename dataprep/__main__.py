@@ -22,10 +22,18 @@ def main(argv: list[str] | None = None) -> int:
         help="keep downloaded compressed slices here (development only; off by default)",
     )
     sub.add_parser("recipes", help="list the recipes")
+    r = sub.add_parser("report", help="print the AsciiDoc summary of a built dataset")
+    r.add_argument("dataset")
+    r.add_argument("testset", nargs="?")
     args = ap.parse_args(argv)
     if args.cmd == "recipes":
         for p in sorted(build.RECIPES.glob("*.toml")):
             print(p.stem)
+        return 0
+    if args.cmd == "report":
+        from dataprep.report import report
+
+        print(report(args.dataset, args.testset), end="")
         return 0
     rc = build.load_recipe(args.recipe)
     build.build(rc, args.workers, fresh=args.fresh, cache=args.cache, keep_work=args.keep_work)

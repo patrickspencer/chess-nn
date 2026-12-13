@@ -13,7 +13,7 @@ import zstandard
 from chessnn.core import encoding, moves
 from chessnn.data import manifest
 from chessnn.data import records as R
-from dataprep import build, fetch, make_fixtures, prefilter, split
+from dataprep import build, fetch, make_fixtures, prefilter, report, split
 from dataprep.parse_games import GameInput, parse_chunk, tokenize
 
 # --- tokenizer and per-position semantics ---------------------------------------
@@ -236,3 +236,6 @@ def test_build_fixture_recipe(tmp_path, monkeypatch):
     assert m["splits"]["train"]["positions"] == golden["records"]
     assert m["versions"]["moves_sha256"] == moves.vocab_sha256()
     assert (out / "train_pos_hashes.npy").exists() and not (out / ".work").exists()
+    text = report.report(m["name"], None)
+    assert f"*{m['splits']['train']['positions']:,}*" in text
+    assert text.count("|===") == 2
