@@ -1,0 +1,7 @@
+[#jax-notes]
+== JAX notes: porting from PyTorch
+
+_Written as each topic is first met, starting in milestone 3._ One short
+section per difference between PyTorch habits and JAX reality (randomness,
+state, gradients, compilation, mutation, batching, control flow, ...), each
+with the before and after code from this repository.

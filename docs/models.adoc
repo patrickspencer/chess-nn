@@ -1,0 +1,15 @@
+[#models]
+== Models
+
+_Written from milestone 2 on._ Each architecture lives in its own folder under
+`models/`, with a PyTorch file and a JAX file side by side. This chapter will
+include each folder's `README.adoc`.
+
+[cols="1,3,2"]
+|===
+| Folder | What | JAX library
+
+| `mlp` | Flattened board through a few wide layers; the floor every other model must beat | plain JAX + Optax
+| `resnet` | Convolutional residual tower with squeeze-and-excitation | Equinox + Optax
+| `transformer` | 64 square tokens through encoder blocks | Equinox + Optax
+|===

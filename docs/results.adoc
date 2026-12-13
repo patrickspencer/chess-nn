@@ -1,0 +1,5 @@
+[#results]
+== Results
+
+_No results yet._ The leaderboard will be generated from the committed
+benchmark results by `bench/compare.py`, never edited by hand.

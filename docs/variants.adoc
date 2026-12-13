@@ -1,0 +1,8 @@
+[#variants]
+== Human and strong variants
+
+_Written from milestone 2 on._
+
+A note that applies throughout: Lichess ratings are per time control and are
+not FIDE or chess.com ratings. "Plays like a 1500" means a Lichess 1500 at
+that time control.

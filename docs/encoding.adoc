@@ -1,0 +1,6 @@
+[#encoding]
+== Board encoding and move vocabulary
+
+_Written in milestone 1._ How a position becomes arrays (always from the side
+to move's point of view), the fixed move vocabulary, and their versions
+(`enc-v1`, `moves-v1`).

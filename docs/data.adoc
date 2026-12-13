@@ -1,0 +1,10 @@
+[#data]
+== Data
+
+_Written in milestone 1._ Sources (monthly game dumps, the evaluation file,
+puzzles), filters, the binary record format, train / validation / test
+splits without leaks, and the dataset recipes (`fixture`, `tiny`, `small`, ...).
+
+Datasets are stored outside the repository, in `$CHESSNN_DATA`
+(default `~/chess-nn-data`); training runs go to `$CHESSNN_RUNS`
+(default `~/chess-nn-runs`). `chessnn paths` prints both.

@@ -1,0 +1,48 @@
+[#overview]
+== Overview
+
+=== Goals
+
+* Learn chess from human games on Lichess, at a chosen rating (the *human*
+  variant), and from Stockfish evaluations (the *strong* variant).
+* Compare network architectures fairly: same data, same budget, same frozen
+  test sets (see <<evaluation>>).
+* Write every architecture in PyTorch and in JAX, side by side, and check the
+  two against each other step by step (the *parity ladder*). The JAX ports are
+  meant to teach JAX; what is learned goes into <<jax-notes>>.
+* Publish weights with version tracking (see <<weights>>).
+
+Everything runs on a laptop first (an Apple M1). PyTorch uses the Mac's GPU
+through MPS; JAX runs on the CPU there, so on the Mac the two frameworks are
+compared for correctness, never for speed.
+
+=== Licensing
+
+[cols="1,1"]
+|===
+| What | License
+
+| Code in this repository
+| GPL-3.0-or-later (see `LICENSE`), the same license as Stockfish
+
+| Published weights
+| GPL-3.0-or-later
+
+| Processed datasets, test sets and the data fixtures in this repository
+| CC0 1.0, like the Lichess data they come from
+|===
+
+=== Glossary
+
+human variant:: A model that predicts the move a player of a given Lichess
+rating actually played. Never used with search.
+strong variant:: A model trained on Stockfish evaluations and best moves.
+Scored without search (`strong`) and inside a search (`strong+search`) from
+the same weights.
+parity ladder:: The sequence of automated tests that a JAX port must pass
+against its PyTorch twin: weights convert, forward pass, loss and gradients,
+one optimizer step, training, benchmark, speed.
+track:: A (variant, dataset version, positions seen) triple. Architectures are
+only compared within a track.
+weights id:: The name of a published checkpoint,
+`<arch>-<variant>-<size>-<framework>-v<N>`, for example `resnet-human-s-pt-v1`.

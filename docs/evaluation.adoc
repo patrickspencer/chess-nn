@@ -1,0 +1,7 @@
+[#evaluation]
+== Evaluation and fairness rules
+
+_Written from milestone 2 on._ The metrics for each variant, the baselines,
+and the rules that make comparisons between architectures fair (same frozen
+test sets, same data and budget, same size tier, same tuning effort, several
+seeds, confidence intervals over games).

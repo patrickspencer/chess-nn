@@ -1,0 +1,49 @@
+[#decisions]
+== Decision log
+
+Design decisions, and every place where a measurement or a closer look
+changed the original plan, with the reason. Newest last.
+
+=== Milestone 0 (2026-12-13)
+
+Strong-training leak rule::
+Strong training data excludes positions whose hash appears in the *strong*
+test sets (the evaluation-file hash slice and the puzzles), not in every test
+set. Excluding the human test month as well would remove the starting
+position and every common opening from strong training. Overlap with the
+human test month is handled instead by reporting every metric twice: on all
+test positions and on *novel* positions only.
+
+Test sets are versioned per variant::
+`testsets/human-v1` is frozen when the human data pipeline exists
+(milestone 1) and `testsets/strong-v1` when the strong data exists
+(milestone 5), instead of one `testsets/v1` frozen at milestone 1. Results are
+never compared across test-set versions.
+
+First-model acceptance test::
+The frequency-table baseline falls back to a random move on every novel
+position (by definition it has not seen them), so beating it there proves
+little. The first model must beat the frequency table on *all* test
+positions, and beat the random and material-counting baselines on novel
+positions.
+
+No cost figures in public metadata::
+A checkpoint's `meta.json` records hardware and GPU-hours, not money. Cost
+belongs to the private infrastructure repository.
+
+Compute budget on the laptop::
+Size-`s` presets are tuned so that one training run takes about one to two
+hours on the Mac. Seed sweeps for the benchmark run in PyTorch (MPS); JAX
+versions are trained for the parity tests and for one published checkpoint
+per architecture.
+
+No move-history planes in `enc-v1`::
+Earlier boards cannot be rebuilt from a list of previous moves stored in a
+shuffled record (undoing a capture needs the captured piece). `enc-v1` has no
+history; history inputs, if wanted, become a later encoding version written
+at data-preparation time.
+
+Training parity from identical weights::
+Rung 5 of the parity ladder gets a stricter form in addition to "within seed
+noise": both frameworks start from the same converted weights and see the
+same batches, so their curves should agree closely.

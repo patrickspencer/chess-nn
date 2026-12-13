@@ -1,0 +1,42 @@
+= chess-nn
+:description: Neural networks that learn chess from the Lichess open database, written in PyTorch and JAX side by side.
+:doctype: book
+:toc: left
+:toclevels: 3
+:sectnums:
+:sectanchors:
+:icons: font
+:source-highlighter: rouge
+:rouge-style: github
+:stem: latexmath
+:experimental:
+:xrefstyle: short
+:repo-url: https://github.com/patrickspencer/chess-nn
+
+Neural networks that learn chess from the
+https://database.lichess.org/[Lichess open database]. Several architectures,
+each written twice (PyTorch and JAX) and checked against each other; two
+variants of each: *human* (plays like a player of a given rating) and
+*strong* (trained on Stockfish evaluations, scored with and without search).
+
+Source: {repo-url}[{repo-url}].
+
+include::overview.adoc[]
+
+include::data.adoc[]
+
+include::encoding.adoc[]
+
+include::models.adoc[]
+
+include::variants.adoc[]
+
+include::jax-notes.adoc[]
+
+include::evaluation.adoc[]
+
+include::weights.adoc[]
+
+include::results.adoc[]
+
+include::decisions.adoc[]

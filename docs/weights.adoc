@@ -1,0 +1,6 @@
+[#weights]
+== Weights
+
+_Written in milestone 4._ Published checkpoints live on the Hugging Face Hub
+(`pspenc/chess-nn`); the list of versions that exist is
+`weights/registry.jsonl` in this repository.
