@@ -4,6 +4,11 @@
 # file (not its first gigabytes, which would be the first hours of the 1st,
 # UTC). Games are balanced by average rating: at most games_per_month / 22
 # games per 100-point bucket from 600 to 2700, chosen by smallest game hash.
+#
+# 24 frames (about 110 MB) per month: the middle buckets fill their cap
+# within a few frames and only the tails (600, 2500 and up) would use more.
+# Measured shares put this at about 40,000 balanced games per month. The
+# download is the bottleneck (Lichess serves 0.1-0.7 MB/s per connection).
 name = "small-v1"
 kind = "dataset"
 source = "slices"
@@ -24,11 +29,11 @@ min_plies = 10
 [[splits]]
 name = "train"
 months = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]
-frames_per_month = 72
+frames_per_month = 24
 games_per_month = 50_000
 
 [[splits]]
 name = "val"
 months = ["2026-10"]
-frames_per_month = 30
+frames_per_month = 12
 games_per_month = 10_000
