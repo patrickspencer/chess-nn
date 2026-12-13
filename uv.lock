@@ -38,17 +38,16 @@ name = "chessnn"
 version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
+    { name = "chess" },
     { name = "numpy" },
 ]
 
 [package.dev-dependencies]
 bench = [
-    { name = "chess" },
     { name = "duckdb" },
     { name = "huggingface-hub" },
 ]
 data = [
-    { name = "chess" },
     { name = "duckdb" },
     { name = "pyarrow" },
     { name = "zstandard" },
@@ -70,16 +69,17 @@ torch = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "numpy", specifier = "==2.5.5" }]
+requires-dist = [
+    { name = "chess", specifier = "==2.0.0" },
+    { name = "numpy", specifier = "==2.5.5" },
+]
 
 [package.metadata.requires-dev]
 bench = [
-    { name = "chess", specifier = "==2.0.0" },
     { name = "duckdb", specifier = "==2.0.1" },
     { name = "huggingface-hub", specifier = "==2.7.0" },
 ]
 data = [
-    { name = "chess", specifier = "==2.0.0" },
     { name = "duckdb", specifier = "==2.0.1" },
     { name = "pyarrow", specifier = "==26.0.1" },
     { name = "zstandard", specifier = "==0.26.0" },
