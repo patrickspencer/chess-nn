@@ -1,0 +1,58 @@
+= chess-nn
+:toc: macro
+:icons: font
+
+Neural networks that learn chess from the
+https://database.lichess.org/[Lichess open database].
+
+* *Several architectures* (`mlp`, `resnet`, `transformer` to start), each in its
+  own folder under `models/`, each written twice, in *PyTorch* and in *JAX*,
+  side by side and checked against each other step by step.
+* *Two variants* of each: *human* predicts the move a player of a given rating
+  actually played; *strong* is trained on Stockfish evaluations and best moves,
+  and is scored both without search and inside a search.
+* A *benchmark* folder with fairness rules for comparing architectures, and
+  *public weights* with version tracking.
+
+Status: early development (project bootstrap). Documentation:
+https://patrickspencer.github.io/chess-nn/
+
+toc::[]
+
+== Quick start
+
+Requires https://docs.astral.sh/uv/[uv] and, for the docs,
+https://asciidoctor.org/[Asciidoctor] (`brew install asciidoctor` or
+`gem install asciidoctor rouge`).
+
+[source,sh]
+----
+make test      # create .venv (Python 3.13) and run the tests
+make lint      # ruff
+make docs      # build/docs/index.html
+uv run chessnn --version
+----
+
+Datasets and training runs are kept outside the repository, in
+`$CHESSNN_DATA` (default `~/chess-nn-data`) and `$CHESSNN_RUNS`
+(default `~/chess-nn-runs`).
+
+== Licenses
+
+[cols="1,1"]
+|===
+| What | License
+
+| The code in this repository
+| https://www.gnu.org/licenses/gpl-3.0.html[GNU GPL version 3 or later]
+  (`GPL-3.0-or-later`), the same license as Stockfish. Full text in `LICENSE`.
+
+| Published model weights
+| `GPL-3.0-or-later`
+
+| Processed datasets, test sets, and the data fixtures in this repository
+| https://creativecommons.org/publicdomain/zero/1.0/[CC0 1.0], like the
+  Lichess data they are derived from
+|===
+
+The game data comes from the Lichess open database, released under CC0.
