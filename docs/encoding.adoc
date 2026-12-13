@@ -1,6 +1,111 @@
 [#encoding]
 == Board encoding and move vocabulary
 
-_Written in milestone 1._ How a position becomes arrays (always from the side
-to move's point of view), the fixed move vocabulary, and their versions
-(`enc-v1`, `moves-v1`).
+Three formats are versioned separately, and every dataset manifest and every
+checkpoint records all three: the record format `rec-v1` (<<data>>), the board
+encoding `enc-v1` and the move vocabulary `moves-v1`. A loader refuses a
+mismatch. A change to any of them is a new version, never an edit.
+
+=== The mover's point of view
+
+Every position is stored and fed to the networks *from the side to move's
+point of view*. When Black is to move, the board is mirrored vertically
+(rank 1 and rank 8 swap; square `s` becomes `s ^ 56` in python-chess
+numbering, where a1 = 0, b1 = 1, ..., h8 = 63) and the colours are swapped, so
+the mover's pieces always start on ranks 1 and 2 and move up the board.
+
+This halves what the network must learn: "1. e4 by White" and "1... e5 by
+Black" become the same input and the same output. The real colour is kept in
+the record (`stm`) so nothing is lost, and the model sees it only through the
+asymmetries that remain (castling rights, which side has which pieces).
+Mirroring rather than rotating keeps the king and queen on their own files,
+so castling looks the same for both colours.
+
+=== `enc-v1`: the stored board
+
+64 squares at 4 bits each, 32 bytes. Square `s` is the low nibble of byte
+`s // 2` when `s` is even, the high nibble when odd.
+
+[cols="1,4"]
+|===
+| Code | Meaning
+
+| 0 | empty
+| 1-6 | the mover's pawn, knight, bishop, rook, queen, king
+| 7-12 | the opponent's pawn, knight, bishop, rook, queen, king
+|===
+
+Next to the board, each record keeps:
+
+* `castling`: 4 bits, mover-relative: 1 mover king side, 2 mover queen side,
+  4 opponent king side, 8 opponent queen side;
+* `ep_file`: the en passant file (0-7), *only when an en passant capture is
+  actually legal*, otherwise -1. python-chess, like the FEN standard, sets
+  an en passant square after every double pawn push; keeping it only when
+  legal means identical positions get identical encodings (and hashes);
+* `halfmove`: the fifty-move counter, capped at 255.
+
+`chessnn.core.encoding.to_board()` inverts the encoding exactly; a test
+round-trips thousands of positions from random games through it.
+
+There are no history planes in `enc-v1` (see the decision log): a network
+sees only the current position.
+
+=== Views for the networks
+
+The three architectures read the same records through three NumPy views,
+computed per batch in `chessnn.core.encoding`:
+
+[cols="1,2,5"]
+|===
+| View | Shape | Contents
+
+| `tokens` | `(N, 64)` uint8
+| Piece codes per square, a1 first. The transformer embeds each code and adds
+  a learned square embedding.
+
+| `planes` | `(N, 19, 8, 8)` float32
+| Channels first. 0-11: one-hot pieces (code 1 in channel 0, ..., code 12 in
+  channel 11). 12-15: the four castling bits as constant planes. 16: the en
+  passant target square (on the mover's 6th rank). 17: halfmove clock / 100
+  as a constant plane. 18: all ones, so a zero-padded convolution can tell
+  the board edge from an empty square. Row `r` is the mover's rank `r + 1`,
+  column `c` is file `c`. For the resnet.
+
+| `flat` | `(N, 781)` float32
+| 768 one-hot piece-squares (`(code - 1) * 64 + square`), 4 castling bits,
+  8 en passant files one-hot, halfmove clock / 100. For the mlp.
+|===
+
+Rating, time control and clock are not part of the board views; the human
+variant feeds them as separate inputs (<<models>>).
+
+=== `moves-v1`: the move vocabulary
+
+The policy head outputs one logit per entry of a fixed list of 1,858 moves,
+written from the mover's point of view like the board:
+
+* every from-to pair a queen could make on an empty board (along ranks,
+  files and diagonals, any distance): 1,456 entries;
+* every knight jump: 336 entries;
+* knight, bishop and rook underpromotions from the 7th rank to the 8th,
+  straight or capturing: 22 pawn moves × 3 pieces = 66 entries.
+
+Every legal chess move is one of these. A pawn reaching the last rank with
+the plain from-to entry is a queen promotion (the only promotion that is not
+an underpromotion), and castling is the king's two-square move (`e1g1`,
+`e1c1`), which is in the queen set. Entries are sorted by (from, to,
+promotion); `chessnn.core.moves.vocab_uci()` lists them as UCI strings, and
+the SHA-256 of that list is frozen by a test:
+
+----
+moves-v1  1858 entries  sha256 7daa7cab2ecf22fb164992ac078ba9a3f806f6182d5dc996490d99d01655dc66
+----
+
+At play time the logits of illegal moves are masked
+(`chessnn.core.moves.legal_mask()`) before the softmax. During training the
+loss is the cross-entropy over all 1,858 entries; whether masking during
+training helps is measured in milestone 2.
+
+Lc0 uses the same idea with the same count; the list here was derived
+independently and its order is not Lc0's.

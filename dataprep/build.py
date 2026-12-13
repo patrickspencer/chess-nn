@@ -405,6 +405,7 @@ def build(
     work = out / ".work"
     work.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
+    code = git_commit()  # the code that runs is the code at the start
     storage.check_cap()
 
     # 1. every (split, month) into the work folder
@@ -489,7 +490,7 @@ def build(
         "license": "CC0-1.0 (derived from the Lichess open database, CC0)",
         "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "build_seconds": round(time.time() - t0, 1),
-        "code": git_commit(),
+        "code": code,
         "versions": versions(),
         "recipe": tomllib.loads(rc.text),
         "testset": rc.testset,
