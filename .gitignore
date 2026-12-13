@@ -19,8 +19,8 @@ build/
 *.safetensors
 *.pt
 *.ckpt
-runs/
-data/
+/runs/
+/data/
 
 # Secrets
 .env
