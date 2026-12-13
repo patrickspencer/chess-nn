@@ -37,6 +37,17 @@ Datasets and training runs are kept outside the repository, in
 `$CHESSNN_DATA` (default `~/chess-nn-data`) and `$CHESSNN_RUNS`
 (default `~/chess-nn-runs`).
 
+[source,sh]
+----
+make data-tiny    # one small 2013 month, about a minute (for trying things out)
+make data-small   # testsets/human-v1 and datasets/small-v1, about half an hour
+make data-du      # disk used by datasets, against the 15 GB cap
+uv run chessnn data verify datasets/small-v1   # check files against the manifest
+----
+
+The data chapter of the documentation explains the sources, filters and
+record format.
+
 == Licenses
 
 [cols="1,1"]
