@@ -1,0 +1,43 @@
+==== What `small-v1` contains
+
+Generated from the manifests by `python -m dataprep report`; counts are games (positions in the last rows).
+
+[cols="2,1,1,1"]
+|===
+| Average rating | small-v1 train | small-v1 val | human-v1 test
+
+| 600-699 | 3,504 | 314 | 921
+| 700-799 | 11,613 | 430 | 946
+| 800-899 | 13,211 | 437 | 961
+| 900-999 | 13,310 | 440 | 978
+| 1000-1099 | 13,390 | 446 | 983
+| 1100-1199 | 13,425 | 451 | 982
+| 1200-1299 | 13,470 | 445 | 993
+| 1300-1399 | 13,490 | 451 | 985
+| 1400-1499 | 13,497 | 450 | 990
+| 1500-1599 | 13,527 | 450 | 989
+| 1600-1699 | 13,537 | 452 | 991
+| 1700-1799 | 13,554 | 451 | 997
+| 1800-1899 | 13,574 | 453 | 994
+| 1900-1999 | 13,574 | 452 | 997
+| 2000-2099 | 13,572 | 450 | 999
+| 2100-2199 | 13,597 | 453 | 994
+| 2200-2299 | 13,596 | 453 | 996
+| 2300-2399 | 11,463 | 453 | 999
+| 2400-2499 | 5,713 | 454 | 998
+| 2500-2599 | 2,473 | 192 | 996
+| 2600-2699 | 919 | 62 | 652
+| 2700-2799 | 147 | 10 | 169
+
+| *Games* | *238,156* | *8,649* | *20,510*
+| Blitz games | 178,989 | 6,456 | 15,533
+| Rapid games | 59,167 | 2,193 | 4,977
+| Games with evaluations | 33,706 | 1,347 | 3,749
+| *Positions* | *16,243,636* | *591,704* | *1,417,967*
+| Positions flagged low clock | 1,224,384 | 46,471 | 124,523
+|===
+
+Sources and build:
+
+* `small-v1`: 2026-04 (train), 2026-05 (train), 2026-06 (train), 2026-07 (train), 2026-08 (train), 2026-09 (train), 2026-10 (val); 0.73 GB read; 2,251,804 games seen, 1,314,746 passed the filters before balancing; built in 16 min at commit `2dbd4c6`.
+* `human-v1`: 2026-11 (test); 0.48 GB read; 1,480,371 games seen, 845,259 passed the filters before balancing; built in 9 min at commit `2dbd4c6`.

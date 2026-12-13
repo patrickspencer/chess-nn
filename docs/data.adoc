@@ -1,10 +1,286 @@
 [#data]
 == Data
 
-_Written in milestone 1._ Sources (monthly game dumps, the evaluation file,
-puzzles), filters, the binary record format, train / validation / test
-splits without leaks, and the dataset recipes (`fixture`, `tiny`, `small`, ...).
+Everything is derived from the https://database.lichess.org/[Lichess open
+database] (CC0). Raw files are never stored on the laptop: they are streamed,
+filtered and turned into fixed-width binary records, and only those are kept.
+Datasets live outside the repository, in `$CHESSNN_DATA` (default
+`~/chess-nn-data`); training runs go to `$CHESSNN_RUNS` (default
+`~/chess-nn-runs`). `chessnn paths` prints both.
 
-Datasets are stored outside the repository, in `$CHESSNN_DATA`
-(default `~/chess-nn-data`); training runs go to `$CHESSNN_RUNS`
-(default `~/chess-nn-runs`). `chessnn paths` prints both.
+=== Sources
+
+[cols="2,3,1"]
+|===
+| Source | Used for | Variant
+
+| Monthly game dumps (`lichess_db_standard_rated_YYYY-MM.pgn.zst`)
+| The move a human played, both ratings, time control, clocks
+| human
+
+| The same dumps, games with `%eval` comments (about 6-18 % depending on
+  time control)
+| A Stockfish value for positions from real games
+| strong (milestone 5)
+
+| `lichess_db_eval.jsonl.zst`
+| Deep evaluations with several best lines per position
+| strong (milestone 5)
+
+| `lichess_db_puzzle.csv.zst`
+| A test set only, never training
+| strong (milestone 5)
+|===
+
+The Hugging Face Parquet mirror of the games (`Lichess/standard-chess-games`)
+was measured too and is not used; see the decision log.
+
+=== Reading a 30 GB month without downloading it
+
+A month of games is about 30 GB compressed (2026-11: 30.9 GB, about 90
+million games). The files are written by `pzstd`: a chain of independent zstd
+frames of about 4.7 MB each (about 12,000 games), every frame preceded by a
+12-byte _skippable_ frame whose payload is the next frame's compressed size.
+
+That makes any point of the file decodable. `dataprep/fetch.py` starts an
+HTTP range request at an offset, scans forward to the first skippable header
+(bytes `50 2A 4D 18`, size 4, followed by the zstd magic `28 B5 2F FD`),
+follows the chain for a fixed number of frames, and decompresses them. A frame
+boundary can fall inside a game, so the partial game at each end of a slice is
+dropped (one game in 12,000).
+
+A recipe reads `frames_per_month` frames as slices of `frames_per_slice`
+frames, starting at offsets `size × (i + 0.5) / n` spread evenly through the
+month. The first gigabytes of a file would be the first hours of the 1st,
+UTC, which over-represents some time zones; spread slices sample every day and
+hour of the month. The manifest records each slice's byte range and the
+SHA-256 of its compressed bytes, so a dataset can be audited against the
+original file.
+
+Measured from the laptop: the server gives 0.1 to 0.7 MB/s per connection,
+varying through the day, and with eight parallel connections some requests
+were refused, so the pipeline uses two. The download, not Python, is the
+bottleneck.
+
+=== Pipeline
+
+----
+fetch  ->  prefilter  ->  balance  ->  parse + encode  ->  split  ->  shuffle  ->  shards + manifest
+(range)    (headers)      (by hash)    (replay moves)      (by game)  (by position)
+----
+
+. *Fetch* (`fetch.py`): slices of whole frames, as above. The `tiny` recipe
+  reads one whole small file instead.
+. *Prefilter* (`prefilter.py`): split the text into games and decide from
+  the tag pairs alone whether to keep each one. About 29,000 games/s on one
+  core.
+. *Balance*: keep, per 100-point bucket of average rating, the
+  `games_per_month / 22` games with the smallest game-id hash. This is a
+  uniform sample of the month, it is deterministic, and it does not depend on
+  the order slices arrive in.
+. *Parse and encode* (`parse_games.py`): replay each game with python-chess
+  and write one record per position, in a process pool. About 880 games/s
+  (59,000 positions/s) per core.
+. *Split* (`split.py`): whole games go to train, validation or test by
+  calendar month, then the leak assertions run.
+. *Shuffle* (`shuffle.py`): each split is permuted across games with a
+  seed and written as `.npy` shards of about one million records.
+. *Manifest*: recipe, sources with byte ranges and checksums, filter and
+  rejection counts, games and positions per rating bucket and time control,
+  versions, code commit, and the SHA-256 of every output file.
+
+The movetext is tokenised by a few regular expressions instead of
+`chess.pgn`: Lichess movetext is regular, the tokenizer is several times
+faster than building a game tree, and it does not depend on python-chess's
+PGN comment handling, which changed in 2.0.
+
+==== Evaluation and clock comments
+
+`[%eval x]` after move _k_ is Stockfish's evaluation of the position _after_
+move _k_, from White's side, in pawns (`#n` for mate in _n_, negative when
+Black mates). It is stored on the record of the position before move _k + 1_,
+in centipawns, negated when Black is to move so that it is always from the
+mover's side. The starting position has none.
+
+`[%clk h:mm:ss]` after a move is the mover's clock after the move. On each
+side's first move Lichess shows the base time: no time is taken and no
+increment added. So:
+
+* clock before a move = the same side's previous `%clk` (the base time for its
+  first move);
+* time spent = clock before + increment - clock after, at least 0, and 0 on
+  each side's first move.
+
+=== Filters
+
+Common to both variants: standard chess only (no `Variant` or `FEN` tag); no
+player with the `BOT` title; `Termination` is `Normal` or `Time forfeit`; a
+result of 1-0, 0-1 or ½-½; at least 10 plies; every move parses. Every
+rejection is counted in the manifest, by reason.
+
+Human variant:
+
+* *Time controls*: blitz and rapid, by Lichess's own classes (estimated
+  duration = base + 40 × increment seconds; blitz 180-479 s, rapid
+  480-1499 s). Bullet is excluded at first; the class is kept in every record.
+* *Ratings*: both players between 600 and 2800.
+* *Provisional ratings*: the PGN has no rating deviation, so the proxy is the
+  rating change. A game is dropped when `|WhiteRatingDiff|` or
+  `|BlackRatingDiff|` is over 30.
+* Positions where the mover has under 30 seconds are kept and flagged, as are
+  the first 10 plies (opening), so training can skip or weight them.
+
+The threshold of 30 comes from 1.4 million games of 2025-09 (one Parquet file
+of the Hugging Face mirror, measured in milestone 1):
+
+[cols="2,1"]
+|===
+| `abs(WhiteRatingDiff)` quantile | Value
+
+| 50 % | 6
+| 90 % | 9
+| 95 % | 15
+| 98 % | 36
+| 99 % | 68
+|===
+
+Established players gain or lose 5-10 points a game; changes above 30 come
+almost only from high rating deviation. Of the 857,906 games passing the
+other filters, a threshold of 20 keeps 796,040, 30 keeps 816,346 and 40 keeps
+826,022: 30 removes the visible tail without cutting into normal games. It
+removes 14 % of games at 600 (where new accounts start) and 1 % at 2400.
+
+=== Rating balance
+
+Lichess ratings cluster around 1500, so an unbalanced sample would teach the
+model mostly 1500 play. Each month contributes at most `games_per_month / 22`
+games per bucket of average rating (600-699, ..., 2700-2799); middle buckets
+fill their cap within a few frames, and the tails take what the month has.
+Measured shares of games passing the filters per average-rating bucket in
+2025-09 (out of 816,346): 600: 3,100; 700: 7,053; 2400: 4,432; 2500: 1,584;
+2600: 650; 2700: 141; 2800: 18.
+
+=== The record format (`rec-v1`)
+
+One fixed-width record per position, a packed little-endian NumPy structured
+dtype (`chessnn.data.records.RECORD_DTYPE`), 80 bytes:
+
+[cols="2,1,5"]
+|===
+| Field | Type | Meaning
+
+| `board` | 32 × u1 | `enc-v1` board, mover's side (<<encoding>>)
+| `stm` | u1 | side to move in the real game: 0 White, 1 Black
+| `castling` | u1 | 4 bits, mover-relative
+| `ep_file` | i1 | en passant file when a capture is legal, else -1
+| `halfmove` | u1 | fifty-move counter, capped at 255
+| `ply` | u2 | plies played before this position
+| `move` | u2 | `moves-v1` index of the move played, or `0xFFFF`
+| `best_move` | u2 | `moves-v1` index of the engine's best move, or `0xFFFF`
+| `eval_kind` | u1 | 0 none, 1 centipawns, 2 mate
+| `eval` | i2 | mover's side: centipawns (clipped to ±32000) or mate in _n_
+| `result` | i1 | game result for the mover: +1, 0, -1
+| `tc_class` | u1 | 0 ultrabullet, 1 bullet, 2 blitz, 3 rapid, 4 classical
+| `tc_base` | u2 | initial clock, seconds
+| `tc_inc` | u1 | increment, seconds
+| `mover_rating`, `opp_rating` | u2, u2 | Lichess ratings
+| `clock` | u2 | mover's clock before the move, seconds, or `0xFFFF`
+| `time_spent` | u2 | seconds spent on the move, or `0xFFFF`
+| `flags` | u1 | 1 low clock (< 30 s), 2 opening (ply < 10), 4 clock known, 8 game has evaluations
+| `source` | u1 | 0 game, 1 evaluation file, 2 puzzle
+| `mover_hash` | u4 | hash of the mover's lowercased username, for the "unseen players" slice
+| `pos_hash` | u8 | hash of the position itself (board, side, castling, en passant)
+| `game_hash` | u8 | hash of the game id
+|===
+
+The plan aimed at 64 bytes; with clocks, both ratings, the engine move and two
+64-bit hashes the honest size is 80. 20 million positions are 1.6 GB.
+
+`pos_hash` ignores move counters, ratings and everything but the position, so
+the same position reached in two games has the same hash; it is a splitmix64
+chain over the four 8-byte words of the board and one word holding side,
+castling and en passant (definition in `records.position_hash`). Game and
+username hashes are BLAKE2b digests. Records carry no usernames; the game
+table (`games.parquet`) carries the public game id, hashes, ratings, time
+control, result and length, also without names.
+
+Shards are `.npy` files read with `numpy.load(..., mmap_mode="r")`.
+`chessnn.data.loader.BatchLoader` reads them in a seeded order that is
+identical for PyTorch and JAX and can resume at any step.
+
+The layout is specified independently of Python; the golden files in
+`dataprep/fixtures/golden` pin the records produced from the fixture games
+byte for byte, so a faster implementation could be checked against them.
+
+=== Train, validation and test without leaks
+
+* *Split by game, never by position*, and *by calendar month*: train,
+  validation and test come from different months, test the most recent.
+* *Test sets are frozen and versioned.* `testsets/human-v1` is built once,
+  checksummed, and never rebuilt: a build that finds it verifies its
+  checksums and stops. A change is a new name, and results are never
+  compared across test-set versions.
+* *Opening positions recur in every month*, so position metrics are reported
+  twice: on all test positions and on *novel* ones, whose hash is not in
+  `train_pos_hashes.npy` (written with every dataset).
+* *The same player in train and test* is allowed: the human model is a
+  model of the population at a rating. `mover_hash` allows an "unseen
+  players" slice.
+
+Every build ends with assertions that fail it if a month is in two splits, if
+the test month is not later than every other month, if a game id hash is in
+two splits (including the paired frozen test set) or twice in one split, or
+if a record belongs to a game not listed in its split.
+
+=== Recipes
+
+[cols="1,3,2"]
+|===
+| Recipe | Contents | Command
+
+| `fixture`
+| 155 games kept from one frame of 2026-11 (chosen to cover promotions,
+  underpromotions, en passant, both castlings, evaluations, mates) and 50
+  rejected for every reason, plus 200 evaluation-file lines and 200 puzzles;
+  committed in `dataprep/fixtures`, about 700 KB, player names replaced by
+  pseudonyms
+| `python -m dataprep build fixture`
+
+| `tiny`
+| All of 2013-01 (17.8 MB download), split 90/5/5 by game-id hash. No clocks,
+  few evaluations. A smoke test: about a minute
+| `make data-tiny`
+
+| `small-v1`
+| Train: 2026-04 to 2026-09, 24 frames per month, at most 50,000 balanced
+  games per month. Validation: 2026-10, 12 frames, at most 10,000 games
+| `make data-small`
+
+| `testsets/human-v1`
+| 2026-11, 102 frames, at most 1,000 games per rating bucket; frozen
+| built by `make data-small` if absent
+|===
+
+`make data-small` builds the test set if it does not exist (otherwise
+verifies it), then rebuilds `small-v1` from nothing. Per-month work files make
+an interrupted build resumable: `python -m dataprep build small` (without
+`--fresh`) reuses every month already parsed.
+
+include::data-small-v1.adoc[]
+
+=== Disk budget
+
+`chessnn data du` lists the size of every dataset and test set against the
+cap (15 GB by default, `CHESSNN_DATA_CAP_GB`), and every build checks the cap
+after each month. `chessnn data verify datasets/small-v1` checks every file
+against its manifest.
+
+=== Speed, and why it stays in Python
+
+Measured on the laptop (M1, 8 cores) on real 2026-11 slices: decompression
+is not a factor, the prefilter handles about 29,000 games/s, and the parser
+about 880 games/s per core with the custom tokenizer (the plan's estimate with
+`chess.pgn` was 480). Parsing all of `small` takes a few minutes on six
+cores; the build time is set by the download. The rule in the plan (move the
+parser to another language only if a recipe takes more than about six hours)
+says Python, and the question returns before `medium`.

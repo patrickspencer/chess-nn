@@ -47,3 +47,62 @@ Training parity from identical weights::
 Rung 5 of the parity ladder gets a stricter form in addition to "within seed
 noise": both frameworks start from the same converted weights and see the
 same batches, so their curves should agree closely.
+
+
+=== Milestone 1 (2026-12-13)
+
+Frame-spread sampling instead of "the first gigabytes"::
+The monthly dumps turned out to be `pzstd` multi-frame files (zstd frames of
+about 4.7 MB, each announced by a skippable frame giving its size), so any
+offset can be decoded. `small` reads slices of three whole frames spread
+evenly through each month, instead of the first 1-2 GB, which would be the
+first hours of the 1st, UTC. This removes the time-zone bias the plan
+flagged, without the Parquet mirror.
+
+Hugging Face Parquet mirror not used::
+Measured: it downloads fast (about 7 MB/s against 0.1-0.7 MB/s per
+connection from database.lichess.org) but holds data only up to 2025-09 and
+packs about 1,400 games per MB against about 3,000 for the zstd dumps. The
+canonical, current source with frame-spread sampling covers the need; the
+mirror was used once, to measure header statistics.
+
+Provisional-rating threshold 30::
+Measured on 1.4 million games: the 95th percentile of `|RatingDiff|` is 15,
+the 98th 36. A threshold of 30 removes 5 % of otherwise eligible games (14 %
+at rating 600, 1 % at 2400). Details in <<data>>.
+
+Two connections to the Lichess server::
+With eight parallel range requests some were refused; two are reliable.
+Speed per connection varied from 0.1 to 0.7 MB/s over one afternoon.
+
+Fewer frames per training month::
+`small-v1` reads 24 frames (about 110 MB) per training month instead of the
+72 first planned. With rating balancing the middle buckets fill their cap
+within a few frames; the extra frames would only add tail games, at three
+times the download. The frozen test set keeps 102 frames so its tails are as
+large as practical.
+
+Record size 80 bytes, not 64::
+Clocks, both ratings, the engine best move and two 64-bit hashes do not fit
+in 64 bytes without dropping something the plan asks for. 20 million positions
+are 1.6 GB, well within the disk budget.
+
+Own movetext tokenizer::
+python-chess 2.0 changed PGN comment handling (comments became lists) and
+parses through a game tree. Lichess movetext is regular, so a small tokenizer
+reads it, about twice as fast end to end (880 against the plan's 480 games/s
+per core), with the eval and clock semantics tested directly.
+
+python-chess as a main dependency::
+`chessnn.core.moves` needs it at run time (legal-move masks, turning a
+vocabulary index into a move), so it moved from the `data` and `bench`
+groups into the project dependencies. The `data` group is also installed by
+default now, since the tests cover `dataprep/`.
+
+Months::
+`small-v1` trains on 2026-04 to 2026-09 and validates on 2026-10;
+`testsets/human-v1` is 2026-11, the latest complete month.
+
+Python stays for data preparation::
+Rule 4.7: `small` takes well under six hours and the download, not parsing,
+sets its pace. To be revisited before `medium`.
