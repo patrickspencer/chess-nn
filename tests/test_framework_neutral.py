@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""core/ and data/ must not import a deep-learning framework.
+
+This is the hinge of the design: both frameworks train on batches produced by
+the same NumPy code. The rule is checked twice, by ruff (TID251) and here, by
+parsing every file so that imports inside functions are caught too.
+"""
+
+import ast
+from pathlib import Path
+
+import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "chessnn"
+NEUTRAL_PACKAGES = ["core", "data"]
+FORBIDDEN = {"torch", "jax", "jaxlib", "equinox", "optax", "flax"}
+
+
+def _imported_roots(tree: ast.AST) -> set[str]:
+    roots = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            roots.add(node.module.split(".")[0])
+    return roots
+
+
+def _neutral_files() -> list[Path]:
+    return sorted(p for pkg in NEUTRAL_PACKAGES for p in (SRC / pkg).rglob("*.py"))
+
+
+def test_neutral_packages_exist() -> None:
+    assert _neutral_files(), "expected Python files under src/chessnn/core and src/chessnn/data"
+
+
+@pytest.mark.parametrize("path", _neutral_files(), ids=lambda p: str(p.relative_to(SRC)))
+def test_no_framework_imports(path: Path) -> None:
+    tree = ast.parse(path.read_text(), filename=str(path))
+    bad = _imported_roots(tree) & FORBIDDEN
+    assert not bad, f"{path.relative_to(SRC)} imports {sorted(bad)}"
+
+
+def test_detector_catches_forbidden_import() -> None:
+    tree = ast.parse("def f():\n    import torch.nn as nn\nfrom jax import numpy\n")
+    assert _imported_roots(tree) & FORBIDDEN == {"torch", "jax"}

@@ -1,0 +1,81 @@
+[project]
+name = "chessnn"
+version = "0.1.0.dev0"
+description = "Neural networks that learn chess from the Lichess open database, in PyTorch and JAX side by side"
+readme = { file = "README.adoc", content-type = "text/plain" }
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Patrick Spencer" }]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "numpy==2.5.5",
+]
+
+[project.scripts]
+chessnn = "chessnn.cli:main"
+
+[project.urls]
+Repository = "https://github.com/patrickspencer/chess-nn"
+Documentation = "https://patrickspencer.github.io/chess-nn/"
+
+# Install only what a task needs: `uv sync` gives the dev group; add others
+# with `uv sync --group data`, `--group torch`, `--group jax`, `--all-groups`.
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+data = [
+    "chess==2.0.0",
+    "zstandard==0.26.0",
+    "pyarrow==26.0.1",
+    "duckdb==2.0.1",
+]
+torch = [
+    "torch==2.15.0",
+    "safetensors==0.8.0",
+    "tensorboard==2.22.0",
+]
+jax = [
+    "jax==0.12.1",
+    "optax==0.2.9",
+    "equinox==0.13.8",
+    "safetensors==0.8.0",
+]
+bench = [
+    "chess==2.0.0",
+    "duckdb==2.0.1",
+    "huggingface-hub==2.7.0",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[build-system]
+requires = ["uv_build>=0.9.2,<0.10"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "TID"]
+
+# The shared code (core/ and data/) must stay framework-neutral: NumPy only.
+# torch and jax are banned everywhere by this rule, and allowed again below
+# for every path outside src/chessnn/core and src/chessnn/data.
+# tests/test_framework_neutral.py checks the same thing a second way.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"torch".msg = "core/ and data/ must not import torch (framework-neutral shared code)"
+"jax".msg = "core/ and data/ must not import jax (framework-neutral shared code)"
+"jaxlib".msg = "core/ and data/ must not import jaxlib (framework-neutral shared code)"
+"equinox".msg = "core/ and data/ must not import equinox (framework-neutral shared code)"
+"optax".msg = "core/ and data/ must not import optax (framework-neutral shared code)"
+
+[tool.ruff.lint.per-file-ignores]
+"!src/chessnn/{core,data}/**" = ["TID251"]
