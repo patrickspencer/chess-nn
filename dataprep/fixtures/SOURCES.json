@@ -1,0 +1,53 @@
+{
+  "games": {
+    "url": "https://database.lichess.org/standard/lichess_db_standard_rated_2026-11.pgn.zst",
+    "content_length": 30885485643,
+    "last_modified": "Wed, 02 Dec 2026 17:25:09 GMT",
+    "slice": {
+      "start": 15446466541,
+      "end": 15451127643,
+      "frames": 1,
+      "sha256": "c19859c73919072bc18b299ac8d426087d9d44f59ac574e8844a0c4bfc0c635b"
+    },
+    "games_pass": 155,
+    "games_reject": 50,
+    "reject_reasons": [
+      "bot",
+      "provisional",
+      "rating_diff_missing",
+      "rating_range",
+      "tc_bullet",
+      "tc_classical",
+      "tc_ultrabullet",
+      "termination",
+      "time_control"
+    ],
+    "features_covered": [
+      "castle_long",
+      "castle_short",
+      "en_passant",
+      "eval",
+      "mate",
+      "promotion",
+      "underpromotion"
+    ]
+  },
+  "evals": {
+    "url": "https://database.lichess.org/lichess_db_eval.jsonl.zst",
+    "bytes": [
+      0,
+      4194304
+    ],
+    "sha256": "7ad356573ab1965bf5e1145e40aa762fa84ddf1e7db8c61e7a6b0d9b5bbab7b8",
+    "lines": 200
+  },
+  "puzzles": {
+    "url": "https://database.lichess.org/lichess_db_puzzle.csv.zst",
+    "bytes": [
+      0,
+      4194304
+    ],
+    "sha256": "020fc5041cb06bc96e02a17f994d41189b237b41683d5dbc104ff54c11d06936",
+    "rows": 200
+  }
+}

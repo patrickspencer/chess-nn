@@ -1,0 +1,24 @@
+{
+  "record_version": "rec-v1",
+  "records": 10249,
+  "games": 149,
+  "records_sha256": "09b789f64debd8f2e3ac678a426daac531a15c8f0c164f67124a29c180d4f5c6",
+  "prefilter": {
+    "seen": 205,
+    "kept": 155,
+    "dropped": {
+      "bot": 6,
+      "provisional": 6,
+      "rating_diff_missing": 6,
+      "rating_range": 6,
+      "tc_bullet": 6,
+      "tc_classical": 5,
+      "tc_ultrabullet": 5,
+      "termination": 5,
+      "time_control": 5
+    }
+  },
+  "parse_dropped": {
+    "short": 6
+  }
+}
