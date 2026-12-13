@@ -1,0 +1,26 @@
+# testsets/human-v1: the frozen exam for the human variant.
+#
+# Built once from the latest month, checksummed, never rebuilt in place: a
+# build that finds it verifies the checksums and stops. A change here means a
+# new test set name (human-v2), and results are not compared across versions.
+name = "human-v1"
+kind = "testset"
+source = "slices"
+seed = 7
+shard_records = 1_000_000
+frames_per_slice = 3
+balance = true
+
+[filters]
+min_rating = 600
+max_rating = 2800
+max_rating_diff = 30
+tc_classes = ["blitz", "rapid"]
+terminations = ["Normal", "Time forfeit"]
+min_plies = 10
+
+[[splits]]
+name = "test"
+months = ["2026-11"]
+frames_per_month = 102
+games_per_month = 22_000

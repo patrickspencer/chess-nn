@@ -1,0 +1,22 @@
+# tiny: the whole of January 2013 (17.8 MB download), a pipeline smoke test.
+# No clocks and few evaluations in games this old; split by game-id hash.
+name = "tiny"
+kind = "dataset"
+source = "whole"
+whole_months = ["2013-01"]
+seed = 1
+shard_records = 1_000_000
+balance = false
+
+[hash_splits]
+train = 90
+val = 5
+test = 5
+
+[filters]
+min_rating = 600
+max_rating = 2800
+max_rating_diff = 30
+tc_classes = ["blitz", "rapid"]
+terminations = ["Normal", "Time forfeit"]
+min_plies = 10

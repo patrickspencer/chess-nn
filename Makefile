@@ -8,15 +8,18 @@ UV ?= uv
 ASCIIDOCTOR ?= asciidoctor
 DOCS_OUT := build/docs
 
-.PHONY: help venv sync test lint fmt docs docs-watch clean
+.PHONY: help venv sync test lint fmt docs docs-watch clean data-tiny data-small data-du fixtures
 
 help:
-	@echo "make sync        create/refresh .venv (dev group)"
+	@echo "make sync        create/refresh .venv (dev and data groups)"
 	@echo "make test        run the test suite"
 	@echo "make lint        ruff check + format check"
 	@echo "make fmt         ruff format + autofix"
 	@echo "make docs        build $(DOCS_OUT)/index.html (fails on any warning)"
 	@echo "make docs-watch  rebuild the docs whenever an .adoc file changes"
+	@echo "make data-tiny   build the tiny dataset (2013-01, about a minute)"
+	@echo "make data-small  build testsets/human-v1 (once) and small-v1 from nothing"
+	@echo "make data-du     disk use of the data folder against the cap"
 	@echo "make clean       remove build output and caches"
 
 # On macOS inside Dropbox, keep the virtual environment and build output out of
@@ -58,3 +61,22 @@ docs-watch:
 clean:
 	rm -rf build/docs .pytest_cache .ruff_cache
 	find . -path ./.venv -prune -o -name __pycache__ -type d -prune -exec rm -rf {} +
+
+# Data preparation downloads from database.lichess.org (about 2.6 GB for
+# small, roughly 45 minutes at the speed the server allows) and parses with
+# every core but two. It is long-running, not a compile, so it runs under
+# nice rather than through the build queue.
+data-tiny: sync
+	nice -n 10 $(UV) run --locked python -m dataprep build tiny --fresh
+
+data-small: sync
+	nice -n 10 $(UV) run --locked python -m dataprep build testset-human-v1
+	nice -n 10 $(UV) run --locked python -m dataprep build small --fresh
+	$(UV) run --locked chessnn data du
+
+data-du: sync
+	$(UV) run --locked chessnn data du
+
+# Regenerate dataprep/fixtures from Lichess (rarely; the result is committed).
+fixtures: sync
+	$(UV) run --locked python -m dataprep.make_fixtures

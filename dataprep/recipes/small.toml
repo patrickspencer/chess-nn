@@ -1,0 +1,34 @@
+# small-v1: the Mac development set for the human variant.
+#
+# Each month is read as slices of whole zstd frames spread evenly through the
+# file (not its first gigabytes, which would be the first hours of the 1st,
+# UTC). Games are balanced by average rating: at most games_per_month / 22
+# games per 100-point bucket from 600 to 2700, chosen by smallest game hash.
+name = "small-v1"
+kind = "dataset"
+source = "slices"
+seed = 1
+shard_records = 1_000_000
+frames_per_slice = 3
+balance = true
+testset = "human-v1"
+
+[filters]
+min_rating = 600
+max_rating = 2800
+max_rating_diff = 30
+tc_classes = ["blitz", "rapid"]
+terminations = ["Normal", "Time forfeit"]
+min_plies = 10
+
+[[splits]]
+name = "train"
+months = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]
+frames_per_month = 72
+games_per_month = 50_000
+
+[[splits]]
+name = "val"
+months = ["2026-10"]
+frames_per_month = 30
+games_per_month = 10_000
