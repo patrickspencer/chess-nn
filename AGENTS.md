@@ -11,7 +11,7 @@ This repository is **public**. Read this before the first change.
 - `make docs` builds `build/docs/index.html` with Asciidoctor and fails on any
   warning (broken include, broken cross-reference). Run it after touching
   any `.adoc` file.
-- Dependency groups: `uv sync` installs only `dev`. Add `--group data`,
+- Dependency groups: `uv sync` installs `dev` and `data` (both light). Add
   `--group torch`, `--group jax`, `--group bench` or `--all-groups` when a task
   needs them. Versions are pinned in `pyproject.toml` and locked in `uv.lock`;
   after changing dependencies run `uv lock` and commit the lock file.
@@ -19,11 +19,23 @@ This repository is **public**. Read this before the first change.
   queue: `buildq run -- <cmd>` with `BUILDQ_LABEL` set. A "another build is
   running" message means queued, not failed: wait. Long training runs are not
   put through the queue (they would block it for hours); run them with
-  `nice` and say that one is running.
+  `nice` and say that one is running. Data preparation (`make data-small`,
+  `python -m dataprep build ...`) is in the same class: run it under `nice`.
+- Data preparation streams from database.lichess.org: at most two connections
+  (the server throttles more), never download a whole monthly file on the Mac,
+  and keep `$CHESSNN_DATA` under its cap (`chessnn data du`; 15 GB by default,
+  `CHESSNN_DATA_CAP_GB`). Test sets under `$CHESSNN_DATA/testsets` are frozen:
+  never rebuild or edit one in place; a change is a new version name.
+- A change to the record format, encoding or move vocabulary needs a new
+  version (`rec-v2`, `enc-v2`, `moves-v2`), not an edit. The golden files in
+  `dataprep/fixtures/golden` and the frozen vocabulary hash in
+  `tests/test_moves.py` catch accidental changes; regenerate golden files only
+  for an intended change (`python -m dataprep.make_fixtures --golden`).
 
 ## Layout rules
 
-- `src/chessnn/core` and `src/chessnn/data` are framework-neutral: NumPy only.
+- `src/chessnn/core`, `src/chessnn/data` and `dataprep/` are framework-neutral:
+  NumPy only.
   Importing torch, jax, equinox or optax there is a lint error (ruff TID251) and
   a test failure (`tests/test_framework_neutral.py`).
 - Each architecture is `models/<arch>/` with `torch_model.py` and
