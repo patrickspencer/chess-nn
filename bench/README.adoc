@@ -1,0 +1,96 @@
+= The benchmark
+:toc:
+
+`bench/` scores trained models and simple baselines on frozen test sets
+and keeps the results as committed JSON files. It is the only place where
+architectures are compared.
+
+== Commands
+
+[source,sh]
+----
+python -m bench run --baseline random            # also freq-small-v1, material
+python -m bench run --run <run-id> --id mlp-human-s-pt-v1 [--device mps]
+python -m bench compare                          # tables + acceptance verdict
+----
+
+`run` writes `bench/results/<testset>/<id>.json` and refuses to overwrite
+an existing file. `--limit N` scores only the first N positions, as a
+trial; such results go to `build/bench/` and are never committed.
+`compare` writes `docs/generated/bench-<testset>.adoc`, which the results
+chapter of the docs includes, and exits non-zero when a model fails the
+suite's acceptance rules.
+
+The first run on a test set computes every position's legal moves (a few
+minutes for `human-v1`) and caches them in `$CHESSNN_DATA/cache/`, under
+the test set's manifest hash.
+
+== Fairness rules
+
+Enforced by the code where it can be, by review otherwise.
+
+. *Same exam.* Only frozen, versioned test sets. A result file names the
+  test set version and its manifest hash; tables never mix versions.
+. *Same training data and budget.* Architectures are compared within a
+  _track_: (variant, dataset version, positions seen), for example
+  `human / small-v1 / 200M`. Each model result records its track.
+. *Same size tier.* Compare `s` with `s`. Parameter count and CPU
+  inference speed (one thread, batch 1 and batch 256, from records to
+  outputs) are reported next to every score.
+. *Same tuning effort.* Each architecture gets the same small, fixed
+  search, declared in the suite file before running.
+. *Seeds.* At the `s` tier, three seeds per entry, mean and spread
+  reported; a difference smaller than the seed spread is a tie.
+. *Uncertainty.* 95% confidence intervals by bootstrap over *games*, not
+  positions: the positions of one game are not independent.
+. *Framework is a column, not a competitor.* The PyTorch and JAX versions
+  of one architecture are expected to tie; a gap is a bug.
+. *Results are append-only.* One JSON per (weights id, test set version),
+  committed. Re-running must reproduce it within tolerance.
+
+== Metrics (human suite)
+
+Defined in `bench/metrics/human.py`, on every test position and on slices
+(mover rating bucket, novel positions, ply ranges, time control, low clock):
+
+* *Top-1, top-3, top-5 move match*, ranking only the legal moves. Ties
+  count fractionally: if _g_ legal moves score higher than the played move
+  and _t_ others score the same, the top-_k_ hit is
+  `clip((k - g) / (t + 1), 0, 1)`, the chance of a hit under a random
+  tie-break. No noise, so results are exactly reproducible.
+* *Negative log-likelihood* of the played move, in bits, after
+  renormalising the probabilities over the legal moves.
+* *Illegal mass*: the probability the model put on illegal moves before
+  that renormalisation.
+* *Calibration error* (ECE, ten equal-width bins) of the top move's
+  probability.
+* *Outcome prediction*: log loss (nats), Brier score and accuracy of the
+  value head's win/draw/loss against the game result.
+
+A position is *novel* if it never occurs in the train split of the suite's
+reference dataset (`small-v1`), compared by position hash (board, side to
+move, castling, en passant).
+
+== Baselines
+
+In every table (`bench/baselines/`):
+
+* `random`: a uniformly random legal move. Its scores are exact
+  expectations: top-_k_ is _k_ / (legal moves).
+* `freq-small-v1`: the move played most often in this exact position in
+  the `small-v1` train split, with add-one smoothing over the legal moves
+  for its probabilities. On a novel position that is a random move.
+* `material`: a one-ply material counter. It plays the legal move that
+  wins the most material (P 1, N 3, B 3, R 5, Q 9, plus the gain of a
+  promotion), ties broken at random. It ranks moves but gives no
+  probabilities, so it has no likelihood.
+
+Maia weights and Stockfish at fixed limits come later, as external
+references.
+
+== Suites
+
+`bench/suites/<name>.toml` fixes the test set, the novel reference, the
+bootstrap, the tracks and the acceptance rules. `human-v0` is the
+milestone-2 suite; the rating sensitivity matrix and the blunder profile
+join in a later version.

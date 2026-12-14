@@ -1,0 +1,35 @@
+# Human suite, version 0 (milestone 2): move match, likelihood, illegal mass,
+# outcome prediction and calibration on the frozen human test set.
+# Not yet in v0: the rating sensitivity matrix and the blunder profile.
+name = "human-v0"
+kind = "human"
+testset = "human-v1"
+
+# Positions whose exact position (board, side to move, castling, en passant)
+# never occurs in this dataset's train split form the "novel" slice.
+novel_reference = "small-v1"
+
+bootstrap = 1000  # resamples, over games
+seed = 0
+
+baselines = ["random", "freq-small-v1", "material"]
+
+# Tracks compare like with like: (variant, dataset, positions seen).
+[[tracks]]
+name = "human / small-v1 / 200M"
+variant = "human"
+data = "small-v1"
+positions = 200_000_000
+
+# Milestone-2 acceptance (docs/decisions.adoc): a model must beat the
+# frequency table on all test positions, and the random and material
+# baselines on novel positions, on top-1 with non-overlapping 95% intervals.
+[[acceptance]]
+metric = "top1"
+slice = "all"
+beat = ["freq-small-v1"]
+
+[[acceptance]]
+metric = "top1"
+slice = "novel"
+beat = ["random", "material"]
