@@ -92,6 +92,11 @@ def test_resume_matches_uninterrupted(dataset):
     a = run(None)
     time.sleep(1.1)  # run ids carry the time to the second
     b = run(12)
+    rows_a = (a / "metrics.jsonl").read_text().splitlines()
+    rows_b = (b / "metrics.jsonl").read_text().splitlines()
+    strip = [{k: v for k, v in json.loads(r).items() if k != "speed"} for r in rows_a]
+    assert strip == [{k: v for k, v in json.loads(r).items() if k != "speed"} for r in rows_b]
+    assert [r["step"] for r in json.loads((b / "run.json").read_text())["resumes"]] == [12]
     wa = checkpoint.load_state(a)["model"]
     wb = checkpoint.load_state(b)["model"]
     for k in wa:

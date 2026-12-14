@@ -190,6 +190,7 @@ def _meta(cfg, run_id, model, rd: Path, info: dict, state: dict, sha: str) -> di
         "wall_seconds": round(state["wall_seconds"], 1),
         "cost_usd": 0.0,
         "parent": None,
+        "resumes": info.get("resumes", []),
         "weights_sha256": sha,
         "val": state["val_history"][-1] if state["val_history"] else None,
         "status": "candidate",
@@ -247,6 +248,7 @@ def train(
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda(cfg))
 
     state = {"step": 0, "positions": 0, "val_history": [], "wall_seconds": 0.0}
+    saved = None
     if resume:
         saved = checkpoint.load_state(rd)
         if saved is None:
@@ -257,6 +259,17 @@ def train(
         torch.set_rng_state(saved["torch_rng"])
         state = saved["state"]
         info = json.loads((rd / "run.json").read_text())
+        info.setdefault("resumes", []).append(
+            {
+                "step": state["step"],
+                "code": runs.git_info(),
+                "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            }
+        )
+        info["status"] = "running"
+        runs.write_json(rd / "run.json", info)
+        # rows logged after the checkpoint are replayed by this session
+        runs.MetricsLog(rd / "metrics.jsonl").truncate_after(state["step"])
     else:
         rd.mkdir(parents=True, exist_ok=False)
         runs.write_json(rd / "config.json", cfg.to_dict())
@@ -285,8 +298,18 @@ def train(
     panel.save_every_s = t.checkpoint_minutes * 60
     panel.resume_from(state["positions"], [v["top1"] for v in state["val_history"]])
 
+    # The running sums behind the next train row; kept in the checkpoint so a
+    # resumed run logs the same rows as an uninterrupted one.
+    win = {"acc": None, "n": 0}
+    if saved is not None and saved.get("log_window") is not None:
+        win["acc"] = saved["log_window"]["acc"].to(dev)
+        win["n"] = saved["log_window"]["n"]
+
     def snapshot() -> dict:
         return {
+            "log_window": None
+            if win["acc"] is None
+            else {"acc": win["acc"].detach().cpu().clone(), "n": win["n"]},
             "model": model.state_dict(),
             "optimizer": opt.state_dict(),
             "scheduler": sched.state_dict(),
@@ -337,8 +360,6 @@ def train(
         )
         if state["step"]:
             panel.stamp(f"resumed at step {state['step']:,} ({state['positions']:,} positions)")
-        acc = None
-        n_acc = 0
         t_log = time.time()
         t_saved = time.time()
         next_eval = (state["positions"] // t.eval_every_positions + 1) * t.eval_every_positions
@@ -363,14 +384,14 @@ def train(
                         c["value_acc"].float(),
                     ]
                 )
-                acc = row if acc is None else acc + row
-                n_acc += 1
+                win["acc"] = row if win["acc"] is None else win["acc"] + row
+                win["n"] += 1
                 state["step"] = g + 1
                 state["positions"] = (g + 1) * t.batch_size
                 session_steps += 1
 
                 if state["step"] % t.log_every_steps == 0 or state["step"] == total_steps:
-                    a = (acc / n_acc).tolist()
+                    a = (win["acc"] / win["n"]).tolist()
                     if not all(math.isfinite(x) for x in a[:3]):
                         panel.nonfinite += 1
                         panel.problem(f"non-finite loss at step {state['step']}")
@@ -384,7 +405,7 @@ def train(
                         "value_acc": a[4] / bs,
                     }
                     now = time.time()
-                    speed = n_acc * bs / max(1e-9, now - t_log)
+                    speed = win["n"] * bs / max(1e-9, now - t_log)
                     lr = sched.get_last_lr()[0]
                     metrics.write(
                         kind="train",
@@ -400,7 +421,7 @@ def train(
                     panel.update_train(
                         state["step"], state["positions"], state["step"] / bpe, lr, speed, m
                     )
-                    acc, n_acc, t_log = None, 0, now
+                    win["acc"], win["n"], t_log = None, 0, now
 
                 if state["positions"] >= next_eval and state["step"] < total_steps:
                     validate()

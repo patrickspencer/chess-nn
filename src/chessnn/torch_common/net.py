@@ -64,4 +64,15 @@ def n_params(model: nn.Module) -> int:
 
 
 def to_tensors(batch: dict, device: torch.device) -> dict[str, torch.Tensor]:
-    return {k: torch.from_numpy(v).to(device, non_blocking=True) for k, v in batch.items()}
+    """NumPy batch -> tensors on ``device``.
+
+    On an accelerator the arrays are first copied into torch-owned memory.
+    A tensor made by ``torch.from_numpy`` needs the Python GIL to be freed,
+    and on MPS it can be freed by Metal's completion thread while the main
+    thread holds the GIL waiting for that same queue (for example inside
+    ``torch.save``): a deadlock seen in milestone 2. A plain copy has no such
+    deleter.
+    """
+    if device.type == "cpu":
+        return {k: torch.from_numpy(v) for k, v in batch.items()}
+    return {k: torch.from_numpy(v).clone().to(device) for k, v in batch.items()}
