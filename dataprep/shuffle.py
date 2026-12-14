@@ -18,12 +18,17 @@ from chessnn.data.manifest import sha256_file
 
 
 def write_shards(
-    records: np.ndarray, folder: Path, seed: int, shard_records: int, prefix: str = "shard"
+    records: np.ndarray,
+    folder: Path,
+    seed: int,
+    shard_records: int,
+    prefix: str = "shard",
+    on_shard=None,
 ) -> list[dict]:
     """Shuffle ``records`` with ``seed`` and write ``prefix-00000.npy`` ... into ``folder``.
 
     Returns manifest entries (path relative to the parent of ``folder``,
-    records, sha256).
+    records, sha256). ``on_shard()`` is called after each shard is written.
     """
     folder.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
@@ -46,4 +51,6 @@ def write_shards(
                 "sha256": sha256_file(path),
             }
         )
+        if on_shard is not None:
+            on_shard()
     return entries

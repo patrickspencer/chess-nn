@@ -5,7 +5,7 @@ import argparse
 import os
 from pathlib import Path
 
-from dataprep import build
+from dataprep import build, progress
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -16,6 +16,11 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     b.add_argument("--fresh", action="store_true", help="delete the output first")
     b.add_argument("--keep-work", action="store_true", help="keep the per-month work files")
+    b.add_argument(
+        "--no-progress",
+        action="store_true",
+        help="no live status panel (also off when output is not a terminal, or CHESSNN_PROGRESS=0)",
+    )
     b.add_argument(
         "--cache",
         type=Path,
@@ -36,7 +41,9 @@ def main(argv: list[str] | None = None) -> int:
         print(report(args.dataset, args.testset), end="")
         return 0
     rc = build.load_recipe(args.recipe)
-    build.build(rc, args.workers, fresh=args.fresh, cache=args.cache, keep_work=args.keep_work)
+    progress.current = progress.Progress(enabled=False if args.no_progress else None)
+    with progress.current:
+        build.build(rc, args.workers, fresh=args.fresh, cache=args.cache, keep_work=args.keep_work)
     return 0
 
 

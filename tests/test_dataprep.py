@@ -239,3 +239,28 @@ def test_build_fixture_recipe(tmp_path, monkeypatch):
     text = report.report(m["name"], None)
     assert f"*{m['splits']['train']['positions']:,}*" in text
     assert text.count("|===") == 2
+
+
+def test_progress_panel_draws_and_logs():
+    import io
+    from collections import Counter
+
+    from dataprep import progress
+
+    out = io.StringIO()
+    p = progress.Progress(enabled=True, stream=out)
+    p.reset("x", units=2)
+    p.start_unit("train 2026-04", n_slices=4)
+    p.add_bytes(5_000_000)
+    p.retry("ReadTimeout: timed out; retry 1/5")
+    c = prefilter.Counts(seen=100, kept=60, dropped=Counter({"tc_bullet": 40}))
+    p.slice_done(2, c)
+    p.start_parse(60)
+    p.parse_step(30, 2000, Counter({"short": 1}))
+    text = "\n".join(p.lines())
+    assert "2/4 slices" in text and "60 pass (60%)" in text and "bullet 40" in text
+    assert "30/60 games" in text and "retries 1" in text and "too short 1" in text
+    p.draw()
+    p.log("[00:00:00] a log line")
+    assert "a log line" in out.getvalue() and "\x1b[" in out.getvalue()
+    assert not progress.Progress(stream=io.StringIO()).enabled  # not a terminal

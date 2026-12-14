@@ -266,6 +266,15 @@ verifies it), then rebuilds `small-v1` from nothing. Per-month work files make
 an interrupted build resumable: `python -m dataprep build small` (without
 `--fresh`) reuses every month already parsed.
 
+Run in a terminal, a build shows a status panel that is redrawn in place:
+progress over the months with an estimated time left, download progress and
+speed, how many games passed the filters and the most common reasons for
+dropping the others, how many rating buckets are full, parsing progress, the
+positions written so far, and any network retries or games rejected while
+parsing. Log lines scroll above it. With output sent to a file, or with
+`--no-progress` or `CHESSNN_PROGRESS=0`, only the timestamped log lines are
+printed.
+
 include::data-small-v1.adoc[]
 
 === Disk budget

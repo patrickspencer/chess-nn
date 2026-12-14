@@ -87,8 +87,19 @@ def find_frame_header(buf: bytes, pos: int = 0) -> int:
         pos = i + 1
 
 
-def _stream_range(cl: httpx.Client, url: str, start: int, end: int | None, retries: int = 5):
-    """Yield chunks of bytes [start, end) (end None = to the end), resuming on errors."""
+def _stream_range(
+    cl: httpx.Client,
+    url: str,
+    start: int,
+    end: int | None,
+    retries: int = 5,
+    progress=None,
+):
+    """Yield chunks of bytes [start, end) (end None = to the end), resuming on errors.
+
+    ``progress`` (optional) gets ``add_bytes(n)`` for each chunk and
+    ``retry(message)`` before each retry.
+    """
     pos = start
     for attempt in range(retries + 1):
         rng = f"bytes={pos}-" if end is None else f"bytes={pos}-{end - 1}"
@@ -102,16 +113,25 @@ def _stream_range(cl: httpx.Client, url: str, start: int, end: int | None, retri
                     )
                 for chunk in r.iter_bytes(1 << 16):
                     pos += len(chunk)
+                    if progress is not None:
+                        progress.add_bytes(len(chunk))
                     yield chunk
             return
-        except (httpx.TransportError, httpx.HTTPStatusError):
+        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
             if attempt == retries:
                 raise
+            if progress is not None:
+                progress.retry(f"{type(exc).__name__}: {exc}; retry {attempt + 1}/{retries}")
             time.sleep(2 + 4 * attempt)
 
 
 def fetch_frames(
-    cl: httpx.Client, url: str, offset: int, n_frames: int, cache: Path | None = None
+    cl: httpx.Client,
+    url: str,
+    offset: int,
+    n_frames: int,
+    cache: Path | None = None,
+    progress=None,
 ) -> Slice:
     """Fetch ``n_frames`` whole frames starting at the first frame at or after ``offset``."""
     if cache is not None:
@@ -119,12 +139,14 @@ def fetch_frames(
         if cached.exists():
             raw = cached.read_bytes()
             start = int(cached.with_suffix(".start").read_text())
+            if progress is not None:
+                progress.add_bytes(len(raw))
             return _decode_slice(url, start, raw, n_frames)
 
     buf = bytearray()
     start = -1
     need = None  # total bytes needed from `start`, once known
-    stream = _stream_range(cl, url, offset, None)
+    stream = _stream_range(cl, url, offset, None, progress=progress)
     try:
         for chunk in stream:
             buf += chunk
@@ -184,14 +206,16 @@ def decompress_all(raw: bytes) -> bytes:
         return reader.read()
 
 
-def fetch_whole(cl: httpx.Client, url: str, cache: Path | None = None) -> tuple[bytes, str, int]:
+def fetch_whole(
+    cl: httpx.Client, url: str, cache: Path | None = None, progress=None
+) -> tuple[bytes, str, int]:
     """Download a small file entirely (the ``tiny`` recipe). Returns (text, sha256, size)."""
     if cache is not None:
         cached = cache / Path(url).name
         if cached.exists():
             raw = cached.read_bytes()
             return decompress_all(raw), hashlib.sha256(raw).hexdigest(), len(raw)
-    raw = b"".join(_stream_range(cl, url, 0, None))
+    raw = b"".join(_stream_range(cl, url, 0, None, progress=progress))
     if cache is not None:
         cache.mkdir(parents=True, exist_ok=True)
         (cache / Path(url).name).write_bytes(raw)

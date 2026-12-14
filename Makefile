@@ -62,8 +62,8 @@ clean:
 	rm -rf build/docs .pytest_cache .ruff_cache
 	find . -path ./.venv -prune -o -name __pycache__ -type d -prune -exec rm -rf {} +
 
-# Data preparation downloads from database.lichess.org (about 2.6 GB for
-# small, roughly 45 minutes at the speed the server allows) and parses with
+# Data preparation downloads from database.lichess.org (about 1.2 GB for
+# small, about half an hour at the speed the server allows) and parses with
 # every core but two. It is long-running, not a compile, so it runs under
 # nice rather than through the build queue.
 data-tiny: sync

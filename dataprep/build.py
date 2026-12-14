@@ -44,7 +44,7 @@ from chessnn.core.targets import TC_NAMES
 from chessnn.data import manifest as M
 from chessnn.data import records as R
 from chessnn.data import storage
-from dataprep import fetch, prefilter, split
+from dataprep import fetch, prefilter, progress, split
 from dataprep.parse_games import GAME_COLUMNS, GameInput, parse_chunk
 from dataprep.shuffle import write_shards
 
@@ -54,7 +54,7 @@ PARSE_CHUNK = 250
 
 
 def log(msg: str) -> None:
-    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+    progress.current.log(f"[{time.strftime('%H:%M:%S')}] {msg}")
 
 
 # --- recipes ------------------------------------------------------------------
@@ -181,7 +181,11 @@ def to_input(g: prefilter.Game) -> GameInput:
 
 
 def parse_games(games: list[GameInput], min_plies: int, workers: int):
-    """Replay games in a process pool; results in input order."""
+    """Replay games in a process pool; results in input order.
+
+    Reports each finished chunk to the progress panel.
+    """
+    progress.current.start_parse(len(games))
     chunks = [games[i : i + PARSE_CHUNK] for i in range(0, len(games), PARSE_CHUNK)]
     recs, rows, dropped = [], {k: [] for k in GAME_COLUMNS}, Counter()
     if workers <= 1 or len(chunks) <= 1:
@@ -192,6 +196,7 @@ def parse_games(games: list[GameInput], min_plies: int, workers: int):
         results = pool.imap(_parse_star, [(c, min_plies) for c in chunks])
     try:
         for r, rw, d in results:
+            progress.current.parse_step(len(rw["game_hash"]) + sum(d.values()), len(r), d)
             recs.append(r)
             for k in GAME_COLUMNS:
                 rows[k].extend(rw[k])
@@ -264,6 +269,7 @@ def build_month(rc: Recipe, sp: SplitSpec, month: str, workers: int, cache: Path
         remote = fetch.head(cl, url)
     offsets = fetch.slice_offsets(remote.size, n_slices)
     log(f"{sp.name} {month}: {remote.size / 1e9:.1f} GB, {n_slices} slices")
+    progress.current.start_unit(f"{sp.name} {month}", n_slices)
     counts = prefilter.Counts()
     bal = Balancer(rc.filters, sp.games_per_month if rc.balance else 0)
     slices = []
@@ -272,7 +278,9 @@ def build_month(rc: Recipe, sp: SplitSpec, month: str, workers: int, cache: Path
 
     def get(off):
         with fetch.client() as cl:
-            return fetch.fetch_frames(cl, url, off, rc.frames_per_slice, cache)
+            return fetch.fetch_frames(
+                cl, url, off, rc.frames_per_slice, cache, progress=progress.current
+            )
 
     with ThreadPoolExecutor(max_workers=2) as pool:  # Lichess throttles more connections
         for i, sl in enumerate(pool.map(get, offsets)):
@@ -282,6 +290,7 @@ def build_month(rc: Recipe, sp: SplitSpec, month: str, workers: int, cache: Path
                 g = prefilter.check(raw, rc.filters, counts)
                 if g is not None:
                     bal.offer(g)
+            progress.current.slice_done(i + 1, counts, bal if rc.balance else None)
             if (i + 1) % 5 == 0 or i + 1 == n_slices:
                 rate = compressed / max(1e-9, time.time() - t0) / 1e6
                 log(f"  {i + 1}/{n_slices} slices, {compressed / 1e6:.0f} MB at {rate:.2f} MB/s, "
@@ -316,11 +325,13 @@ def build_month(rc: Recipe, sp: SplitSpec, month: str, workers: int, cache: Path
 def build_whole(rc: Recipe, label: str, text: bytes, source: dict, workers: int):
     """A whole file (``tiny``, ``fixture``): filter everything, split by game hash."""
     counts = prefilter.Counts()
+    progress.current.start_unit(label)
     per_split: dict[str, list[GameInput]] = defaultdict(list)
     for raw in prefilter.split_games(text, whole=True):
         g = prefilter.check(raw, rc.filters, counts)
         if g is not None:
             per_split[split.hash_split(g.game_id, rc.hash_splits)].append(to_input(g))
+    progress.current.slice_done(0, counts)
     out = {}
     for name in rc.hash_splits:
         games = sorted(per_split[name], key=lambda g: R.string_hash64(g.game_id))
@@ -406,6 +417,8 @@ def build(
     work.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     code = git_commit()  # the code that runs is the code at the start
+    n_units = sum(len(sp.months) for sp in rc.splits) if rc.source == "slices" else 1
+    progress.current.reset(rc.name, n_units)
     storage.check_cap()
 
     # 1. every (split, month) into the work folder
@@ -420,6 +433,7 @@ def build(
                     storage.check_cap()
                 else:
                     log(f"{sp.name} {month}: reusing parsed work ({got[2]['positions']} positions)")
+                progress.current.end_unit(len(got[0]))
                 parts[sp.name].append(got)
     else:
         label = rc.local_path or ",".join(rc.whole_months)
@@ -433,6 +447,7 @@ def build(
             for n, got in build_whole(rc, label, text, source, workers).items():
                 save_work(work, n, "whole", *got)
                 parts[n].append(got)
+        progress.current.end_unit(sum(len(it[0]) for its in parts.values() for it in its))
 
     # 2. leak assertions, then shuffle and write each split
     split_months = {sp.name: sp.months for sp in rc.splits}
@@ -465,9 +480,16 @@ def build(
     files = []
     split_summary = {}
     all_rows = defaultdict(list)
+    progress.current.start_write(
+        sum(max(1, -(-len(r) // rc.shard_records)) for r in split_recs.values())
+    )
     for i, (name, recs) in enumerate(sorted(split_recs.items())):
         files += write_shards(
-            recs, out / name, seed=rc.seed * 1000 + i, shard_records=rc.shard_records
+            recs,
+            out / name,
+            seed=rc.seed * 1000 + i,
+            shard_records=rc.shard_records,
+            on_shard=progress.current.shard_done,
         )
         split_summary[name] = summarise(recs, split_rows[name])
         for k, v in split_rows[name].items():
@@ -523,7 +545,8 @@ def read_whole_source(rc: Recipe, cache: Path | None) -> tuple[bytes, dict]:
         for month in rc.whole_months:
             url = fetch.month_url(month)
             log(f"downloading the whole of {url}")
-            text, digest, size = fetch.fetch_whole(cl, url, cache)
+            progress.current.start_unit(f"download {month}")
+            text, digest, size = fetch.fetch_whole(cl, url, cache, progress=progress.current)
             texts.append(text)
             sources.append({"url": url, "content_length": size, "sha256": digest})
     return b"\n\n".join(texts), {"files": sources}
