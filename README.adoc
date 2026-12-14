@@ -48,6 +48,21 @@ uv run chessnn data verify datasets/small-v1   # check files against the manifes
 The data chapter of the documentation explains the sources, filters and
 record format.
 
+== Training and benchmarking
+
+[source,sh]
+----
+make train-mlp    # mlp-human-s in PyTorch on small-v1, about 1 h 45 on an M1 Air
+uv run chessnn train --resume <run-id>          # continue after Ctrl-C
+uv run python -m bench run --run <run-id> --id mlp-human-s-pt-v1
+uv run python -m bench compare                  # tables in docs/generated, acceptance check
+----
+
+A run writes its config, metrics, TensorBoard events, checkpoints and final
+weights to `$CHESSNN_RUNS/<run-id>/`. The benchmark's fairness rules and
+metrics are in `bench/README.adoc`; committed results are in
+`bench/results/`.
+
 == Licenses
 
 [cols="1,1"]

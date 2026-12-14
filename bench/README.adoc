@@ -1,5 +1,4 @@
 = The benchmark
-:toc:
 
 `bench/` scores trained models and simple baselines on frozen test sets
 and keeps the results as committed JSON files. It is the only place where

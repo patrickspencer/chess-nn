@@ -1,0 +1,36 @@
+= mlp
+
+The simplest architecture and the floor every other model must beat: the
+board as one flat vector of 781 values (`enc-v1` flat view: 12 piece planes
+of 64 squares, castling, en passant file, halfmove clock), concatenated with
+the context embedding (80 values in the human variant), then a few fully
+connected layers with ReLU. Policy and value heads are the shared ones in
+`chessnn.torch_common.net`.
+
+[cols="1,1,1,2",options="header"]
+|===
+|Preset |Layers |Width |Parameters (with heads and context)
+|`human-s` |3 |512 |1,923,445
+|===
+
+== Files
+
+* `torch_model.py`: the PyTorch body.
+* `jax_model.py`: the JAX body, plain JAX with Optax (milestone 3).
+* `configs/<variant>-<size>.toml`: presets.
+* `tests/`: shape tests.
+
+== Speed on an M1 Air (PyTorch 2.15, MPS)
+
+Measured in milestone 2, training `human-s` at batch 1024:
+
+* the full training loop: about 33,000 positions per second (30,000 to
+  36,000 depending on what else the machine is doing), so the preset's 200
+  million positions take about an hour and three quarters;
+* the GPU step alone, with the batch already on the device: about 58,000;
+  copying the batch to the device brings it to about 45,000, and the rest
+  goes to the Python loop and the prefetch thread sharing one interpreter;
+* preparing batches (records to arrays, one thread): about 280,000, so the
+  data side is not the limit;
+* on the CPU instead of MPS, about 24,000 (a 512-wide body) and 10,500
+  (1024-wide).

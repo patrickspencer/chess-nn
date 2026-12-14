@@ -106,3 +106,60 @@ Months::
 Python stays for data preparation::
 Rule 4.7: `small` takes well under six hours and the download, not parsing,
 sets its pace. To be revisited before `medium`.
+
+=== Milestone 2 (2026-12-13)
+
+PyTorch is a default dependency, CPU wheels on Linux::
+`make sync` runs an exact `uv sync`, which removes any group that is not a
+default one, so the `torch` group (torch, safetensors, tensorboard) became a
+default group. On Linux the lock takes PyTorch's CPU-only wheels from the
+PyTorch index: CI has no GPU, and the default Linux wheel pulls in several
+GB of CUDA libraries. A rented GPU box (milestone 8) installs its CUDA build
+separately.
+
+The `s` preset of the mlp is 1.9M parameters::
+The plan's "about 1M" for `mlp` at size `s` was a guess. Measured on the M1
+Air: 3 layers of 512 (1.9M parameters with heads) train at about 33,000
+positions per second in the full loop; 3 layers of 1024 (4.9M) would run at
+about 30,000 on the GPU step alone, before the loop's overheads. 512 wide
+fits the one-to-two-hour budget at 200M positions (about 1 h 45), so the
+first track is `human / small-v1 / 200M`, the plan's own example.
+
+Context design::
+The human variant's context is four embedded integers: mover and opponent
+rating buckets (100 points), time-control class and a clock bucket. Time
+spent on the move is excluded because it is only known after the move. Each
+architecture decides where the context enters; the mlp concatenates it to
+the board.
+
+No legal-move masking in training::
+The policy is trained over the whole vocabulary; the benchmark masks to the
+legal moves and reports the probability left on illegal ones. Masking in
+training would need every position's legal moves in each batch, a large cost
+to the data pipeline. The illegal mass the benchmark reports decides whether
+that is worth it later.
+
+Fractional ties instead of random tie-breaking::
+The plan breaks ties among equally scored moves at random. The benchmark
+instead counts a tie as the probability of a hit under a uniform random
+tie-break, so results are exact and need no seed; the random baseline comes
+out at exactly k / (legal moves).
+
+Bench v0 is partial::
+Move match, likelihood, illegal mass, calibration and outcome prediction,
+with all the slices and bootstrap intervals over games. The rating
+sensitivity matrix and the blunder profile come in a later suite version,
+when there is more than one human model to read them against. One seed only
+for now; the three-seed rule starts when architectures are compared.
+
+Acceptance needs separated intervals::
+"Clearly beats" is read as: the model's 95% interval on top-1 lies entirely
+above the baseline's, on all positions for the frequency table and on
+novel positions for the random and material baselines. Written into the
+suite file, checked by `python -m bench compare`.
+
+Provisional weights id::
+The first model's result is filed as `mlp-human-s-pt-v1`, the id its
+weights will carry when published in milestone 4. Until then the result
+names the local run id and the weights file's sha256, so publication can
+check that it is the same file.

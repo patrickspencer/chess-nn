@@ -1,9 +1,10 @@
 [#models]
 == Models
 
-_Written from milestone 2 on._ Each architecture lives in its own folder under
-`models/`, with a PyTorch file and a JAX file side by side. This chapter will
-include each folder's `README.adoc`.
+Each architecture lives in its own folder under `models/`, with a PyTorch
+file and a JAX file side by side, its presets in `configs/` and its own
+tests. Everything shared (context embedding, heads, loss, training loop,
+checkpoints) is in `chessnn.torch_common` (and later `chessnn.jax_common`).
 
 [cols="1,3,2"]
 |===
@@ -13,3 +14,58 @@ include each folder's `README.adoc`.
 | `resnet` | Convolutional residual tower with squeeze-and-excitation | Equinox + Optax
 | `transformer` | 64 square tokens through encoder blocks | Equinox + Optax
 |===
+
+=== The shared network
+
+----
+board view ─┐
+            ├─> body (models/<arch>) ─> features ─┬─> policy logits (1858 moves)
+context ────┘                                     └─> value logits (win, draw, loss)
+----
+
+* *Context* (human variant): four small integers per position, each
+  through its own learned embedding table: the mover's rating bucket (31
+  buckets of 100 points, embedded in 32 numbers), the opponent's (32
+  numbers), the time-control class (6 classes, 8 numbers) and the mover's
+  clock bucket (unknown, under 10 s, 30 s, 1, 2, 5, 10 minutes, more; 8
+  numbers). 80 numbers in all. The body decides how to use them; the
+  mlp concatenates them to the board. Time spent on the move is not an
+  input: it is only known after the move.
+* *Policy head*: a linear layer to the 1858-move vocabulary (`moves-v1`).
+  Training does not mask illegal moves; the benchmark reports how much
+  probability lands on them.
+* *Value head*: a linear layer to win / draw / loss from the mover's side,
+  trained on the game result.
+* *Loss*: policy cross-entropy plus 0.5 times value cross-entropy.
+
+=== Training
+
+`chessnn train --arch mlp --variant human --size s` (or `make train-mlp`).
+The preset (`models/<arch>/configs/<variant>-<size>.toml`) fixes everything
+but the seed, the dataset and the framework, which come from the command
+line. Budgets are in positions seen.
+
+* AdamW (weight decay 0.01, not on biases, norms or embeddings), linear
+  warmup over 2M positions, cosine decay to 5% of the peak learning rate,
+  gradient clipping at norm 1.
+* Batches come from the shared NumPy loader, so PyTorch and JAX see the
+  same ones in the same order; a background thread prepares them.
+* Validation on a fixed 250k-position subset of the validation month.
+* A run folder under `$CHESSNN_RUNS/<run-id>/` holds `config.json`,
+  `run.json` (commit, dataset manifest hash, versions, hardware),
+  `metrics.jsonl`, TensorBoard events (`tensorboard --logdir
+  ~/chess-nn-runs`), `checkpoint.pt` and, at the end, `model.safetensors`
+  and `meta.json`.
+* *Resumable*: a checkpoint every 10 minutes, on Ctrl-C and on SIGTERM,
+  including the optimizer, the schedule and the loader position;
+  `chessnn train --resume <run-id>` continues with exactly the batches the
+  uninterrupted run would have seen (tested bit for bit on the CPU).
+* On a terminal a live panel shows progress, speed, train and validation
+  metrics, the validation trend and the checkpoint age; `--no-progress` or
+  `CHESSNN_PROGRESS=0` gives plain log lines.
+
+:leveloffset: +2
+
+include::../models/mlp/README.adoc[]
+
+:leveloffset: -2

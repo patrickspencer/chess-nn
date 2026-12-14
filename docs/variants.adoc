@@ -1,8 +1,23 @@
 [#variants]
 == Human and strong variants
 
-_Written from milestone 2 on._
-
 A note that applies throughout: Lichess ratings are per time control and are
 not FIDE or chess.com ratings. "Plays like a 1500" means a Lichess 1500 at
 that time control.
+
+=== Human
+
+Trained to predict the move a human played, given the position and the
+context: both players' ratings, the time control and the mover's clock
+(<<models>>). The value head predicts the game's result between those two
+players, not the objective evaluation. The rating inputs are the "knob":
+asking for the move a 1200 would play is a matter of setting the mover's
+rating bucket. Whether the knob really works is measured by the rating
+sensitivity matrix, which joins the human suite after milestone 2.
+
+The first human model is `mlp-human-s`, trained on `small-v1` (milestone 2).
+
+=== Strong
+
+Trained on Stockfish evaluations and best moves, with no context inputs;
+from milestone 5.
