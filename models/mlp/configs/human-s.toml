@@ -1,0 +1,26 @@
+# mlp, human variant, size s: the milestone-2 baseline model.
+# Sized so a full run on small-v1 takes about an hour and a half on an M1
+# (PyTorch on mps); see models/mlp/README.adoc for the measurements.
+arch = "mlp"
+variant = "human"
+size = "s"
+data = "small-v1"
+use_context = true
+
+[model]
+hidden = 512
+layers = 3
+
+[train]
+batch_size = 1024
+positions = 200_000_000
+lr = 2e-3
+min_lr_ratio = 0.05
+warmup_positions = 2_000_000
+weight_decay = 0.01
+grad_clip = 1.0
+value_weight = 0.5
+eval_every_positions = 10_000_000
+val_positions = 250_000
+checkpoint_minutes = 10
+log_every_steps = 50

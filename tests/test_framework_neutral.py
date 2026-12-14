@@ -14,6 +14,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "chessnn"
 NEUTRAL_DIRS = [SRC / "core", SRC / "data", ROOT / "dataprep"]
+# shared run plumbing outside those folders, also used by both frameworks
+NEUTRAL_FILES = [SRC / "live.py", SRC / "runs.py", SRC / "train_panel.py"]
 FORBIDDEN = {"torch", "jax", "jaxlib", "equinox", "optax", "flax"}
 
 
@@ -28,7 +30,7 @@ def _imported_roots(tree: ast.AST) -> set[str]:
 
 
 def _neutral_files() -> list[Path]:
-    return sorted(p for d in NEUTRAL_DIRS for p in d.rglob("*.py"))
+    return sorted([p for d in NEUTRAL_DIRS for p in d.rglob("*.py")] + NEUTRAL_FILES)
 
 
 def test_neutral_packages_exist() -> None:

@@ -8,7 +8,7 @@ UV ?= uv
 ASCIIDOCTOR ?= asciidoctor
 DOCS_OUT := build/docs
 
-.PHONY: help venv sync test lint fmt docs docs-watch clean data-tiny data-small data-du fixtures
+.PHONY: help venv sync test lint fmt docs docs-watch clean data-tiny data-small data-du fixtures train-mlp
 
 help:
 	@echo "make sync        create/refresh .venv (dev and data groups)"
@@ -20,6 +20,7 @@ help:
 	@echo "make data-tiny   build the tiny dataset (2013-01, about a minute)"
 	@echo "make data-small  build testsets/human-v1 (once) and small-v1 from nothing"
 	@echo "make data-du     disk use of the data folder against the cap"
+	@echo "make train-mlp   train mlp-human-s (PyTorch) on small-v1, about 1h45 on an M1"
 	@echo "make clean       remove build output and caches"
 
 # On macOS inside Dropbox, keep the virtual environment and build output out of
@@ -80,3 +81,9 @@ data-du: sync
 # Regenerate dataprep/fixtures from Lichess (rarely; the result is committed).
 fixtures: sync
 	$(UV) run --locked python -m dataprep.make_fixtures
+
+# Training is long-running, not a compile: it runs under nice, not through the
+# build queue. Ctrl-C saves a checkpoint; `chessnn train --resume RUN_ID`
+# continues it.
+train-mlp: sync
+	nice -n 10 $(UV) run --locked chessnn train --arch mlp --variant human --size s --framework torch
