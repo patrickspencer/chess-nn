@@ -1,5 +1,10 @@
 [#results]
 == Results
 
-_No results yet._ The leaderboard will be generated from the committed
-benchmark results by `bench/compare.py`, never edited by hand.
+Everything below the first paragraph of each section is generated from the
+committed benchmark results (`bench/results/`) by `python -m bench compare`,
+never edited by hand.
+
+=== Human suite on `human-v1`
+
+include::generated/bench-human-v1.adoc[]
