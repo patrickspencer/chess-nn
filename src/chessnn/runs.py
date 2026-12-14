@@ -38,12 +38,16 @@ def run_dir(run_id: str) -> Path:
     return paths.runs_dir() / run_id
 
 
-def git_info() -> dict:
+def git_info(ignore: tuple[str, ...] = ()) -> dict:
+    """Code commit, and whether the tree differs from it (outside ``ignore`` paths)."""
+
     def run(*args):
         r = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True)
         return r.stdout.strip()
 
-    return {"commit": run("rev-parse", "HEAD"), "dirty": bool(run("status", "--porcelain"))}
+    excludes = [f":(exclude){p}" for p in ignore]
+    status = run("status", "--porcelain", "--", ".", *excludes)
+    return {"commit": run("rev-parse", "HEAD"), "dirty": bool(status)}
 
 
 def hardware(device: str) -> dict:

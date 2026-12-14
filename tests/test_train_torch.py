@@ -121,3 +121,23 @@ def test_cli_train(dataset, tmp_path):
     (rd,) = (tmp_path / "runs").iterdir()
     assert rd.name.startswith("mlp-human-s-pt-fx-seed0-")
     assert (rd / "model.safetensors").exists()
+
+
+def test_train_panel_draws():
+    import io
+
+    from chessnn.train_panel import TrainPanel
+
+    out = io.StringIO()
+    p = TrainPanel("mlp-human-s-pt on small-v1", 200_000_000, "mps", enabled=True, stream=out)
+    p.draw()
+    m = {"loss": 3.4, "policy": 2.9, "value": 0.86, "top1": 0.31, "value_acc": 0.52}
+    p.update_train(29_400, 30_100_000, 1.86, 1.8e-3, 52_310.0, m)
+    p.update_val(28_000_000, {"policy": 3.0, "top1": 0.308, "value": 0.87, "value_acc": 0.51})
+    p.saved()
+    p.problem("non-finite loss at step 5")
+    p.log("a log line")
+    text = out.getvalue()
+    assert "30.1M / 200.0M positions (15%)" in text
+    assert "top-1 31.0%" in text and "val top-1 30.8 %" in text
+    assert "a log line" in text and "non-finite loss at step 5" in text

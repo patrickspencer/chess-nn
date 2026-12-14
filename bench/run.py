@@ -134,7 +134,8 @@ def run(
         "novel_reference": suite["novel_reference"],
         "entry": entry,
         **evaluate(suite, recs, lm, pred, novel),
-        "bench_code": runs.git_info(),
+        # results and generated tables are the bench's own output, not code
+        "bench_code": runs.git_info(ignore=("bench/results", "docs/generated")),
         "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
     if limit:
